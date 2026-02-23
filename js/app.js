@@ -1,10 +1,11 @@
 // ============================================
 // HolaHoreca - Main Application Controller
-// Ties everything together
+// Multi-user support
 // ============================================
 
 const App = {
     data: null,
+    currentUserId: null,
     currentExercises: [],
     currentExerciseIndex: 0,
     currentExercise: null,
@@ -18,12 +19,38 @@ const App = {
     lessonWords: [],
     isReview: false,
     dictFilter: 'all',
+    selectedEmoji: null,
 
     init() {
-        this.data = Storage.load();
+        // Try migrating old single-user data first
+        Storage.migrateOldData();
+
+        const profiles = Storage.getProfiles();
+        const lastUserId = Storage.getLastUserId();
+
+        if (profiles.length === 0) {
+            // No profiles yet — show profile creation screen
+            this.showScreen('screen-profiles');
+            UI.renderProfiles();
+        } else if (lastUserId && profiles.find(p => p.id === lastUserId)) {
+            // Auto-select last used profile
+            this.selectUser(lastUserId);
+        } else {
+            // Show profile picker
+            this.showScreen('screen-profiles');
+            UI.renderProfiles();
+        }
+    },
+
+    // --- Profile Management ---
+
+    selectUser(userId) {
+        this.currentUserId = userId;
+        Storage.setActiveUser(userId);
+        this.data = Storage.load(userId);
 
         // Update streak
-        Storage.updateStreak(this.data);
+        Storage.updateStreak(this.data, this.currentUserId);
 
         // Check if returning user
         if (!this.data.isFirstTime) {
@@ -49,12 +76,88 @@ const App = {
             }
         } else {
             this.data.isFirstTime = false;
-            Storage.save(this.data);
+            Storage.save(this.data, this.currentUserId);
         }
 
         this.updateUI();
         this.showScreen('screen-home');
     },
+
+    showCreateUser() {
+        const form = document.getElementById('new-profile-form');
+        form.classList.remove('hidden');
+
+        // Render emoji picker
+        const picker = document.getElementById('profile-emoji-picker');
+        let html = '';
+        PROFILE_EMOJIS.forEach((emoji, i) => {
+            html += `<button class="emoji-option ${i === 0 ? 'selected' : ''}" onclick="App.pickEmoji('${emoji}', this)">${emoji}</button>`;
+        });
+        picker.innerHTML = html;
+        this.selectedEmoji = PROFILE_EMOJIS[0];
+
+        // Clear and focus name input
+        const input = document.getElementById('new-profile-name');
+        input.value = '';
+        setTimeout(() => input.focus(), 100);
+    },
+
+    pickEmoji(emoji, btn) {
+        this.selectedEmoji = emoji;
+        document.querySelectorAll('.emoji-option').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+    },
+
+    confirmCreateUser() {
+        const nameInput = document.getElementById('new-profile-name');
+        const name = nameInput.value.trim();
+
+        if (!name) {
+            nameInput.style.borderColor = 'var(--primary)';
+            nameInput.placeholder = 'Vul je naam in...';
+            nameInput.focus();
+            return;
+        }
+
+        const emoji = this.selectedEmoji || PROFILE_EMOJIS[0];
+        const profile = Storage.createProfile(name, emoji);
+
+        if (profile) {
+            this.cancelCreateUser();
+            this.selectUser(profile.id);
+        }
+    },
+
+    cancelCreateUser() {
+        document.getElementById('new-profile-form').classList.add('hidden');
+    },
+
+    deleteUser(userId, name) {
+        if (!confirm(`Weet je zeker dat je het profiel "${name}" wilt verwijderen? Alle voortgang gaat verloren.`)) {
+            return;
+        }
+
+        Storage.deleteProfile(userId);
+
+        // If the current user was deleted, go back to profiles
+        if (this.currentUserId === userId) {
+            this.currentUserId = null;
+            this.data = null;
+        }
+
+        const profiles = Storage.getProfiles();
+        if (profiles.length === 0) {
+            this.showScreen('screen-profiles');
+            UI.renderProfiles();
+        } else if (!this.currentUserId) {
+            this.showScreen('screen-profiles');
+            UI.renderProfiles();
+        } else {
+            UI.renderProfiles();
+        }
+    },
+
+    // --- UI & Navigation ---
 
     updateUI() {
         UI.updateTopBar(this.data);
@@ -69,10 +172,23 @@ const App = {
             screen.classList.add('active');
         }
 
-        // Render screen-specific content
+        // Show/hide top bar elements when on profiles screen
+        const userBadge = document.getElementById('user-badge');
+        const progressContainer = document.getElementById('global-progress-container');
+        if (screenId === 'screen-profiles') {
+            userBadge.style.display = 'none';
+            progressContainer.style.display = 'none';
+        } else {
+            userBadge.style.display = '';
+            progressContainer.style.display = '';
+        }
+
         switch (screenId) {
             case 'screen-home':
                 this.updateUI();
+                break;
+            case 'screen-profiles':
+                UI.renderProfiles();
                 break;
             case 'screen-themes':
                 UI.renderThemes(this.data);
@@ -89,7 +205,8 @@ const App = {
         }
     },
 
-    // Start the next daily lesson
+    // --- Lessons ---
+
     startDailySession() {
         const next = Storage.getNextLesson(this.data);
         if (!next) {
@@ -99,7 +216,6 @@ const App = {
         this.startLesson(next.theme, next.lesson);
     },
 
-    // Start a specific lesson
     startLesson(theme, lesson) {
         this.currentTheme = theme;
         this.currentLesson = lesson;
@@ -117,7 +233,6 @@ const App = {
         this.showCurrentExercise();
     },
 
-    // Start review session
     startReview() {
         const reviewWords = Storage.getWordsNeedingReview(this.data);
         if (reviewWords.length === 0) {
@@ -141,17 +256,14 @@ const App = {
         this.showCurrentExercise();
     },
 
-    // Start a lesson from a theme
     showThemeLessons(themeId) {
         const theme = THEMES.find(t => t.id === themeId);
         if (!theme) return;
 
-        // Find the first uncompleted lesson in this theme
         const nextLesson = theme.lessons.find(l => !this.data.completedLessons.includes(l.id));
         if (nextLesson) {
             this.startLesson(theme, nextLesson);
         } else {
-            // All lessons completed, offer review
             UI.showKudo(`Je hebt alle lessen van "${theme.name}" al voltooid!`, '✅');
         }
     },
@@ -168,7 +280,6 @@ const App = {
 
         UI.updateLessonProgress(this.currentExerciseIndex, this.currentExercises.length);
 
-        // Auto-focus typing input
         if (this.currentExercise.type === 'typing') {
             setTimeout(() => {
                 const input = document.getElementById('typing-input');
@@ -179,7 +290,7 @@ const App = {
 
     recordAnswer(correct) {
         if (this.currentExercise && this.currentExercise.word) {
-            Storage.updateWordProgress(this.data, this.currentExercise.word, correct);
+            Storage.updateWordProgress(this.data, this.currentExercise.word, correct, this.currentUserId);
 
             if (this.currentExercise.phase !== 'intro') {
                 this.lessonTotal++;
@@ -189,17 +300,15 @@ const App = {
                 } else {
                     this.data.totalWrong++;
                 }
-                Storage.save(this.data);
+                Storage.save(this.data, this.currentUserId);
             }
         }
     },
 
     nextExercise(isFlashcard) {
         if (isFlashcard && this.currentExercise) {
-            // Mark flashcard word as seen
-            Storage.updateWordProgress(this.data, this.currentExercise.word, true);
+            Storage.updateWordProgress(this.data, this.currentExercise.word, true, this.currentUserId);
 
-            // Check if this is the first word ever
             const totalSeen = Object.values(this.data.wordProgress).filter(w => w.level > 0).length;
             if (totalSeen === 1) {
                 setTimeout(() => {
@@ -219,17 +328,15 @@ const App = {
         const timeSeconds = this.lessonSeconds;
         const isPerfect = this.lessonTotal > 0 && this.lessonCorrect === this.lessonTotal;
 
-        // Calculate XP
-        let xp = 10; // Base XP for completing
-        xp += this.lessonCorrect * 5; // Per correct answer
-        if (isPerfect && this.lessonTotal > 0) xp += 20; // Perfect bonus
-        if (this.data.streak > 1) xp += Math.min(this.data.streak * 2, 20); // Streak bonus
+        let xp = 10;
+        xp += this.lessonCorrect * 5;
+        if (isPerfect && this.lessonTotal > 0) xp += 20;
+        if (this.data.streak > 1) xp += Math.min(this.data.streak * 2, 20);
 
         this.data.xp += xp;
         this.data.lessonsCompleted++;
         if (isPerfect && this.lessonTotal > 0) this.data.perfectLessons++;
 
-        // Mark lesson as completed
         if (this.currentLesson && !this.data.completedLessons.includes(this.currentLesson.id)) {
             this.data.completedLessons.push(this.currentLesson.id);
         }
@@ -238,14 +345,11 @@ const App = {
             this.data.reviewSessions++;
         }
 
-        // Track time
         const minutes = timeSeconds / 60;
-        Storage.addDailyMinutes(this.data, minutes);
+        Storage.addDailyMinutes(this.data, minutes, this.currentUserId);
 
-        // Check theme completion
         if (this.currentTheme) {
             const wasComplete = Storage.isThemeCompleted(this.data, this.currentTheme.id);
-            // We need to re-check after marking lesson complete
             if (!wasComplete && Storage.isThemeCompleted(this.data, this.currentTheme.id)) {
                 this.data.themesCompleted++;
                 setTimeout(() => {
@@ -255,24 +359,20 @@ const App = {
             }
         }
 
-        Storage.save(this.data);
+        Storage.save(this.data, this.currentUserId);
 
-        // Check milestones
         this.checkMilestones();
 
-        // Check achievements
-        const newAchievements = Storage.checkAchievements(this.data);
+        const newAchievements = Storage.checkAchievements(this.data, this.currentUserId);
         if (newAchievements.length > 0) {
             setTimeout(() => {
                 UI.showAchievement(newAchievements[0]);
-                // Queue additional achievements
                 newAchievements.slice(1).forEach((a, i) => {
                     setTimeout(() => UI.showAchievement(a), (i + 1) * 2000);
                 });
             }, 800);
         }
 
-        // Show completion screen
         UI.renderLessonComplete({
             correct: this.lessonCorrect,
             total: this.lessonTotal,
@@ -298,7 +398,7 @@ const App = {
             const key = `milestone_${milestone.count}`;
             if (learned >= milestone.count && !this.data[key]) {
                 this.data[key] = true;
-                Storage.save(this.data);
+                Storage.save(this.data, this.currentUserId);
                 setTimeout(() => {
                     const msg = milestone.kudos[Math.floor(Math.random() * milestone.kudos.length)];
                     UI.showKudo(msg, '🎊');
@@ -309,10 +409,9 @@ const App = {
 
     endLesson() {
         this.stopTimer();
-        // Save any partial progress
         if (this.lessonSeconds > 10) {
             const minutes = this.lessonSeconds / 60;
-            Storage.addDailyMinutes(this.data, minutes);
+            Storage.addDailyMinutes(this.data, minutes, this.currentUserId);
         }
         this.showScreen('screen-home');
     },
@@ -336,7 +435,7 @@ const App = {
         document.getElementById('achievement-overlay').classList.add('hidden');
     },
 
-    // Dictionary functions
+    // Dictionary
     filterDictionary() {
         const query = document.getElementById('dict-search').value;
         UI.renderDictionary(this.data, this.dictFilter, query);

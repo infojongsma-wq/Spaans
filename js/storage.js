@@ -1,18 +1,129 @@
 // ============================================
 // HolaHoreca - Storage & Progress Tracking
-// Uses localStorage for persistence
+// Multi-user support with localStorage
 // ============================================
 
+const PROFILE_EMOJIS = ['👨‍🍳', '👩‍🍳', '🧑‍🍳', '💃', '🕺', '🦊', '🐱', '🌮', '🎸', '🌻'];
+const MAX_PROFILES = 5;
+
 const Storage = {
-    KEY: 'holahoreca_data',
+    PROFILES_KEY: 'holahoreca_profiles',
+    USER_KEY_PREFIX: 'holahoreca_user_',
+    OLD_KEY: 'holahoreca_data', // For migration
+
+    // --- Profile Management ---
+
+    getProfilesData() {
+        try {
+            const raw = localStorage.getItem(this.PROFILES_KEY);
+            if (raw) {
+                return JSON.parse(raw);
+            }
+        } catch (e) {
+            console.error('Error loading profiles:', e);
+        }
+        return { profiles: [], lastUserId: null };
+    },
+
+    saveProfilesData(profilesData) {
+        try {
+            localStorage.setItem(this.PROFILES_KEY, JSON.stringify(profilesData));
+        } catch (e) {
+            console.error('Error saving profiles:', e);
+        }
+    },
+
+    getProfiles() {
+        return this.getProfilesData().profiles;
+    },
+
+    getLastUserId() {
+        return this.getProfilesData().lastUserId;
+    },
+
+    createProfile(name, emoji) {
+        const profilesData = this.getProfilesData();
+        if (profilesData.profiles.length >= MAX_PROFILES) return null;
+
+        const id = 'user_' + Date.now();
+        const profile = { id, name, emoji };
+        profilesData.profiles.push(profile);
+        profilesData.lastUserId = id;
+        this.saveProfilesData(profilesData);
+
+        // Initialize empty user data
+        this.save(this.getDefaultData(), id);
+
+        return profile;
+    },
+
+    deleteProfile(userId) {
+        const profilesData = this.getProfilesData();
+        profilesData.profiles = profilesData.profiles.filter(p => p.id !== userId);
+        if (profilesData.lastUserId === userId) {
+            profilesData.lastUserId = profilesData.profiles.length > 0 ? profilesData.profiles[0].id : null;
+        }
+        this.saveProfilesData(profilesData);
+
+        // Remove user data
+        try {
+            localStorage.removeItem(this.USER_KEY_PREFIX + userId);
+        } catch (e) {
+            console.error('Error removing user data:', e);
+        }
+    },
+
+    setActiveUser(userId) {
+        const profilesData = this.getProfilesData();
+        profilesData.lastUserId = userId;
+        this.saveProfilesData(profilesData);
+    },
+
+    getProfile(userId) {
+        const profiles = this.getProfiles();
+        return profiles.find(p => p.id === userId) || null;
+    },
+
+    // --- Migration: move old single-user data to first profile ---
+
+    migrateOldData() {
+        try {
+            const oldRaw = localStorage.getItem(this.OLD_KEY);
+            if (!oldRaw) return false;
+
+            const oldData = JSON.parse(oldRaw);
+            const profilesData = this.getProfilesData();
+
+            // Only migrate if no profiles exist yet
+            if (profilesData.profiles.length > 0) return false;
+
+            // Create a profile for the existing data
+            const id = 'user_migrated';
+            const profile = { id, name: 'Speler 1', emoji: '👨‍🍳' };
+            profilesData.profiles.push(profile);
+            profilesData.lastUserId = id;
+            this.saveProfilesData(profilesData);
+
+            // Save old data under new key
+            const migratedData = { ...this.getDefaultData(), ...oldData };
+            this.save(migratedData, id);
+
+            // Remove old key
+            localStorage.removeItem(this.OLD_KEY);
+
+            return true;
+        } catch (e) {
+            console.error('Migration error:', e);
+            return false;
+        }
+    },
+
+    // --- User Data ---
 
     getDefaultData() {
         return {
-            // Word progress: { wordKey: { level: 0-5, lastSeen: timestamp, correctCount: 0, wrongCount: 0 } }
             wordProgress: {},
-            // Completed lessons
             completedLessons: [],
-            // Stats
             xp: 0,
             totalCorrect: 0,
             totalWrong: 0,
@@ -22,43 +133,43 @@ const Storage = {
             wordsLearned: 0,
             themesCompleted: 0,
             totalMinutes: 0,
-            // Streak
             streak: 0,
             maxStreak: 0,
             lastActiveDate: null,
-            // Daily tracking
             dailyMinutesToday: 0,
             dailyDate: null,
-            // Achievements unlocked
             achievements: [],
-            // Activity calendar (date strings -> true)
             activeDays: {},
-            // First time flag
             isFirstTime: true,
         };
     },
 
-    load() {
+    load(userId) {
         try {
-            const raw = localStorage.getItem(this.KEY);
+            const raw = localStorage.getItem(this.USER_KEY_PREFIX + userId);
             if (raw) {
                 const data = JSON.parse(raw);
-                // Merge with defaults to handle new fields
                 return { ...this.getDefaultData(), ...data };
             }
         } catch (e) {
-            console.error('Error loading data:', e);
+            console.error('Error loading user data:', e);
         }
         return this.getDefaultData();
     },
 
-    save(data) {
+    save(data, userId) {
+        if (!userId) {
+            console.error('save() called without userId');
+            return;
+        }
         try {
-            localStorage.setItem(this.KEY, JSON.stringify(data));
+            localStorage.setItem(this.USER_KEY_PREFIX + userId, JSON.stringify(data));
         } catch (e) {
-            console.error('Error saving data:', e);
+            console.error('Error saving user data:', e);
         }
     },
+
+    // --- Word Progress ---
 
     getWordKey(word) {
         return word.es.toLowerCase().replace(/[^a-záéíóúñü\s]/gi, '').trim();
@@ -68,7 +179,7 @@ const Storage = {
         const key = this.getWordKey(word);
         if (!data.wordProgress[key]) {
             data.wordProgress[key] = {
-                level: 0, // 0=new, 1=seen, 2=learning, 3=reviewing, 4=learned, 5=mastered
+                level: 0,
                 lastSeen: 0,
                 correctCount: 0,
                 wrongCount: 0,
@@ -78,7 +189,7 @@ const Storage = {
         return data.wordProgress[key];
     },
 
-    updateWordProgress(data, word, correct) {
+    updateWordProgress(data, word, correct, userId) {
         const progress = this.getWordProgress(data, word);
         progress.lastSeen = Date.now();
 
@@ -87,36 +198,31 @@ const Storage = {
             if (progress.level < 5) {
                 progress.level++;
             }
-            // Set next review based on spaced repetition
-            const intervals = [0, 60000, 300000, 3600000, 86400000, 604800000]; // 0, 1m, 5m, 1h, 1d, 1w
+            const intervals = [0, 60000, 300000, 3600000, 86400000, 604800000];
             progress.nextReview = Date.now() + (intervals[progress.level] || 604800000);
         } else {
             progress.wrongCount++;
-            // Drop back, but not below 1
             if (progress.level > 1) {
                 progress.level = Math.max(1, progress.level - 1);
             } else {
                 progress.level = 1;
             }
-            progress.nextReview = Date.now() + 60000; // Review in 1 minute
+            progress.nextReview = Date.now() + 60000;
         }
 
-        // Count total learned words (level >= 4)
         data.wordsLearned = Object.values(data.wordProgress).filter(w => w.level >= 4).length;
 
-        this.save(data);
+        this.save(data, userId);
         return progress;
     },
 
-    updateStreak(data) {
+    updateStreak(data, userId) {
         const today = new Date().toISOString().split('T')[0];
 
         if (data.dailyDate !== today) {
-            // New day
             data.dailyMinutesToday = 0;
             data.dailyDate = today;
 
-            // Check streak
             if (data.lastActiveDate) {
                 const lastDate = new Date(data.lastActiveDate);
                 const todayDate = new Date(today);
@@ -135,13 +241,12 @@ const Storage = {
             data.maxStreak = Math.max(data.maxStreak, data.streak);
         }
 
-        // Mark day as active
         data.activeDays[today] = true;
 
-        this.save(data);
+        this.save(data, userId);
     },
 
-    addDailyMinutes(data, minutes) {
+    addDailyMinutes(data, minutes, userId) {
         const today = new Date().toISOString().split('T')[0];
         if (data.dailyDate !== today) {
             data.dailyMinutesToday = 0;
@@ -149,8 +254,10 @@ const Storage = {
         }
         data.dailyMinutesToday += minutes;
         data.totalMinutes += minutes;
-        this.save(data);
+        this.save(data, userId);
     },
+
+    // --- Queries (unchanged, data-only) ---
 
     getWordsNeedingReview(data) {
         const now = Date.now();
@@ -177,7 +284,6 @@ const Storage = {
 
     getNextLesson(data) {
         for (const theme of THEMES) {
-            // Check if theme is unlocked
             if (theme.unlockAfter && !this.isThemeCompleted(data, theme.unlockAfter)) {
                 continue;
             }
@@ -187,7 +293,7 @@ const Storage = {
                 }
             }
         }
-        return null; // All lessons completed
+        return null;
     },
 
     isThemeCompleted(data, themeId) {
@@ -230,7 +336,7 @@ const Storage = {
         return { total: totalWords, learned: learnedWords, percent: totalWords > 0 ? Math.round((learnedWords / totalWords) * 100) : 0 };
     },
 
-    checkAchievements(data) {
+    checkAchievements(data, userId) {
         const newAchievements = [];
         ACHIEVEMENTS.forEach(achievement => {
             if (!data.achievements.includes(achievement.id) && achievement.condition(data)) {
@@ -239,7 +345,7 @@ const Storage = {
             }
         });
         if (newAchievements.length > 0) {
-            this.save(data);
+            this.save(data, userId);
         }
         return newAchievements;
     },
@@ -260,6 +366,6 @@ const Storage = {
                 return level;
             }
         }
-        return null; // Max level
+        return null;
     }
 };

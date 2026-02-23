@@ -7,6 +7,15 @@ const UI = {
     updateTopBar(data) {
         document.getElementById('streak-count').textContent = data.streak;
         document.getElementById('xp-count').textContent = data.xp;
+
+        // Update user badge
+        const profile = App.currentUserId ? Storage.getProfile(App.currentUserId) : null;
+        const badgeName = document.getElementById('user-badge-name');
+        const badgeEmoji = document.getElementById('user-badge-emoji');
+        if (profile) {
+            badgeName.textContent = profile.name;
+            badgeEmoji.textContent = profile.emoji;
+        }
     },
 
     updateGlobalProgress(data) {
@@ -61,6 +70,42 @@ const UI = {
         } else {
             document.getElementById('review-count').textContent = 'Geen herhalingen nodig op dit moment';
         }
+    },
+
+    renderProfiles() {
+        const grid = document.getElementById('profiles-grid');
+        const profiles = Storage.getProfiles();
+        let html = '';
+
+        profiles.forEach(profile => {
+            // Load user data to show stats
+            const userData = Storage.load(profile.id);
+            const level = Storage.getLevel(userData.xp);
+            const statsText = `${level.icon} ${level.nameNl} — ${userData.xp} XP — 🔥 ${userData.streak}`;
+
+            html += `
+                <div class="profile-card" onclick="App.selectUser('${profile.id}')">
+                    <div class="profile-card-emoji">${profile.emoji}</div>
+                    <div class="profile-card-info">
+                        <div class="profile-card-name">${Engine.escapeHtml(profile.name)}</div>
+                        <div class="profile-card-stats">${statsText}</div>
+                    </div>
+                    <button class="profile-card-delete" onclick="event.stopPropagation(); App.deleteUser('${profile.id}', '${Engine.escapeHtml(profile.name)}')" title="Verwijder profiel">✕</button>
+                </div>
+            `;
+        });
+
+        // Add "new profile" button if under limit
+        if (profiles.length < MAX_PROFILES) {
+            html += `
+                <div class="profile-add-card" onclick="App.showCreateUser()">
+                    <span class="profile-add-icon">+</span>
+                    <span>Nieuw profiel aanmaken</span>
+                </div>
+            `;
+        }
+
+        grid.innerHTML = html;
     },
 
     renderThemes(data) {

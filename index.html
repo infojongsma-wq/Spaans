@@ -14,6 +14,12 @@
                 <span class="app-logo">🇪🇸</span>
                 <span class="app-name">HolaHoreca</span>
             </div>
+            <div class="top-bar-center">
+                <button class="user-badge" id="user-badge" onclick="App.showScreen('screen-profiles')" title="Wissel van profiel">
+                    <span class="user-badge-emoji" id="user-badge-emoji">👤</span>
+                    <span class="user-badge-name" id="user-badge-name"></span>
+                </button>
+            </div>
             <div class="top-bar-right">
                 <div class="streak-badge" id="streak-badge" title="Dagelijkse reeks">
                     <span class="streak-icon">🔥</span>
@@ -54,8 +60,30 @@
             </div>
         </div>
 
+        <!-- Screen: Profiles -->
+        <div id="screen-profiles" class="screen active">
+            <div class="profiles-header">
+                <h1>Wie ben jij?</h1>
+                <p>Kies je profiel om verder te leren</p>
+            </div>
+            <div class="profiles-grid" id="profiles-grid">
+                <!-- Filled by JS -->
+            </div>
+            <div id="new-profile-form" class="new-profile-form hidden">
+                <h3>Nieuw profiel aanmaken</h3>
+                <div class="profile-emoji-picker" id="profile-emoji-picker">
+                    <!-- Filled by JS -->
+                </div>
+                <input type="text" id="new-profile-name" class="profile-name-input" placeholder="Jouw naam..." maxlength="15" autocomplete="off">
+                <div class="profile-form-actions">
+                    <button class="btn-primary" onclick="App.confirmCreateUser()">Aanmaken</button>
+                    <button class="btn-secondary" onclick="App.cancelCreateUser()">Annuleren</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Screen: Home -->
-        <div id="screen-home" class="screen active">
+        <div id="screen-home" class="screen">
             <div class="welcome-section">
                 <h1 id="welcome-greeting">Welkom!</h1>
                 <p class="welcome-sub" id="welcome-sub">Klaar om Spaans te leren voor je stage?</p>

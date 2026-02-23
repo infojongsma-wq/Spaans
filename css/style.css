@@ -1226,6 +1226,222 @@ body {
     background: #fef0ef;
 }
 
+/* --- Profiles Screen --- */
+.profiles-header {
+    text-align: center;
+    padding: 24px 0 16px;
+}
+
+.profiles-header h1 {
+    font-size: 1.6rem;
+    color: var(--text);
+    margin-bottom: 4px;
+}
+
+.profiles-header p {
+    color: var(--text-light);
+    font-size: 0.95rem;
+}
+
+.profiles-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.profile-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--bg-card);
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    cursor: pointer;
+    transition: all var(--transition);
+    border: 2px solid transparent;
+}
+
+.profile-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+}
+
+.profile-card-emoji {
+    font-size: 2.2rem;
+    min-width: 44px;
+    text-align: center;
+}
+
+.profile-card-info {
+    flex: 1;
+}
+
+.profile-card-name {
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--text);
+}
+
+.profile-card-stats {
+    font-size: 0.8rem;
+    color: var(--text-light);
+    margin-top: 2px;
+}
+
+.profile-card-arrow {
+    font-size: 1.2rem;
+    color: var(--text-light);
+}
+
+.profile-card-delete {
+    background: none;
+    border: none;
+    font-size: 1rem;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    color: var(--text-light);
+    transition: all 0.2s ease;
+}
+
+.profile-card-delete:hover {
+    background: #fdecea;
+    color: var(--primary);
+}
+
+.profile-add-card {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--bg-card);
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    border: 2px dashed var(--border);
+    cursor: pointer;
+    transition: all var(--transition);
+    color: var(--text-light);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.profile-add-card:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.profile-add-icon {
+    font-size: 1.5rem;
+}
+
+/* New profile form */
+.new-profile-form {
+    background: var(--bg-card);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-top: 16px;
+    box-shadow: var(--shadow);
+    animation: fadeIn 0.3s ease;
+}
+
+.new-profile-form.hidden {
+    display: none;
+}
+
+.new-profile-form h3 {
+    text-align: center;
+    margin-bottom: 12px;
+    font-size: 1.1rem;
+}
+
+.profile-emoji-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 12px;
+}
+
+.emoji-option {
+    width: 44px;
+    height: 44px;
+    border: 2px solid var(--border);
+    border-radius: 50%;
+    background: var(--bg-card);
+    font-size: 1.5rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+
+.emoji-option:hover {
+    border-color: var(--primary);
+}
+
+.emoji-option.selected {
+    border-color: var(--primary);
+    background: #fef0ef;
+    box-shadow: 0 0 0 2px rgba(231,76,60,0.2);
+}
+
+.profile-name-input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 1rem;
+    outline: none;
+    font-family: var(--font);
+    text-align: center;
+    margin-bottom: 12px;
+}
+
+.profile-name-input:focus {
+    border-color: var(--primary);
+}
+
+.profile-form-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* User badge in top bar */
+.top-bar-center {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+}
+
+.user-badge {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255,255,255,0.2);
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: none;
+    color: var(--text-white);
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.2s ease;
+    font-family: var(--font);
+}
+
+.user-badge:hover {
+    background: rgba(255,255,255,0.3);
+}
+
+.user-badge-emoji {
+    font-size: 1rem;
+}
+
 /* --- Responsive --- */
 @media (max-width: 360px) {
     .exercise-prompt {
